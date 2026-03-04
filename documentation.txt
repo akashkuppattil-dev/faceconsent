@@ -1,0 +1,93 @@
+PROJECT DOCUMENTATION: FaceConsent
+==================================
+
+1. EXECUTIVE SUMMARY
+--------------------
+FaceConsent is a privacy-centric social media application developed to address the growing concern of non-consensual image sharing. Unlike traditional platforms where users must manually report photos *after* they are posted, FaceConsent employs a proactive "Privacy-First" architecture. 
+
+The system automatically detects faces in every uploaded photo, identifies registered users using biometric analysis, and applies a privacy blur by default. The photo remains blurred until the identified individuals explicitly grant consent via a secure notification system. This project demonstrates a robust implementation of specific privacy-by-design principles using modern web technologies and machine learning.
+
+2. DEVELOPMENT ENVIRONMENT
+--------------------------
+The project was designed, coded, and tested using a standard professional development workflow:
+
+*   **Integrated Development Environment (IDE)**: Visual Studio Code (VS Code)
+    *   Used for all code editing, terminal management, and debugging.
+    *   Key Extensions: Python (Microsoft), ES7+ React Snippets, Tailwind CSS IntelliSense.
+*   **Version Control**: Git (for tracking changes and feature branching).
+*   **API Testing**: Postman / Thunder Client (for verifying Django REST endpoints).
+*   **Database Management**: SQLite Viewer (VS Code Extension) / DB Browser for SQLite.
+
+3. TECHNOLOGY STACK & ARCHITECTURE
+----------------------------------
+The application follows a decoupled Client-Server architecture, communicating via RESTful APIs.
+
+A. Backend (Server-Side)
+   *   **Framework**: Django 5.x (Python) – Chosen for its robust security features and ORM.
+   *   **API Layer**: Django REST Framework (DRF) – For serializing data and handling request/response cycles.
+   *   **Authentication**: JSON Web Tokens (JWT) via `simplejwt`. This ensures stateless, secure session management suitable for modern SPAs.
+   *   **Image Processing**: 
+       *   `Pillow (PIL)`: Used for image manipulation (cropping, blurring, masking).
+       *   `NumPy`: Used for high-performance vector calculations (handling biometric embeddings).
+
+B. Artificial Intelligence (ML Layer)
+   *   **Library**: DeepFace (Python implementation of state-of-the-art face recognition models).
+   *   **Model**: VGG-Face.
+   *   **Mechanism**:
+       1.  **Detection**: Locates facial coordinates (x, y, w, h).
+       2.  **Representation**: Converts facial features into a 2622-dimensional numerical vector (embedding).
+       3.  **Verification**: Calculates the Cosine Similarity between the uploaded face and stored user signatures. A threshold of 0.40 was empirically determined to balance False Positives and False Negatives.
+
+C. Frontend (Client-Side)
+   *   **Runtime**: React.js 18 (bootstrapped with Vite for fast HMR).
+   *   **Styling**: TailwindCSS – A utility-first framework allowing for rapid, custom UI development without fighting default browser styles.
+   *   **State Management**: React Context API (`AuthContext`) for managing global user sessions.
+   *   **Routing**: React Router DOM v6 for protected and public navigation.
+   *   **HTTP Client**: Axios (configured with interceptors to automatically attach JWT tokens to requests).
+
+4. DETAILED IMPLEMENTATION WORKFLOW
+-----------------------------------
+
+Phase 1: Database Schema Design
+The data model was meticulously designed to support the privacy workflow:
+*   **User Model**: Extended AbstractUser to include a `face_encoding` field (storing the JSON representation of the 2622-d vector).
+*   **Photo Model**: Stores both the `original_image` (private) and `processed_image` (public/blurred). Tracks `status` (pending/approved).
+*   **FaceMatch Model**: A crucial junction table linking a `Photo` to a `User`. It stores the specific coordinates of the face in that photo, allowing the system to unblur *only* that specific region upon approval.
+*   **Alert Model**: Manages the notification queue for users.
+
+Phase 2: Core ML Logic (`core/ml.py`)
+This module is the "brain" of the application.
+*   **Registration**: When a user registers, their profile photo is passed through the DeepFace pipeline to generate their reference embedding.
+*   **Upload Processing**: 
+    - The system iterates through every face found in a new photo.
+    - It calculates the distance between the new face and ALL registered users.
+    - **Self-Preservation Logic**: If the found face matches the uploader, it is *skipped* (left clear).
+    - **Privacy Enforcement**: If it matches another user, a Gaussian Blur is applied to that region, and the photo is marked as `pending`.
+
+Phase 3: API Development
+*   **Views**: Developed `UploadPhotoView` to handle multipart file uploads and trigger the ML pipeline asynchronously.
+*   **dashboard Endpoints**: Created aggregated endpoints to serve user stats (total uploads, pending alerts) efficiently in a single request.
+*   **Action Endpoints**: `ApprovePhotoView` and `RejectPhotoView` handle the logic of updating the `FaceMatch` status and triggering the image reconstruction (unblurring) if all conditions are met.
+
+Phase 4: Frontend Construction
+*   **UI/UX Design**: Adopted a clean, "Social Feed" aesthetic using a slate/indigo color palette.
+*   **Dashboard**: Implemented a responsive grid layout. Components were broken down into `MetricCard`, `ActionButton`, and `PhotoGrid` for reusability.
+*   **Real-time Feedback**: Used CSS animations (pulse, fade-in) to draw attention to "Pending Actions," ensuring users don't miss privacy alerts.
+
+5. KEY CHALLENGES & SOLUTIONS
+-----------------------------
+*   **Challenge**: "Shape Mismatch" during model upgrades.
+    *   **Solution**: When upgrading from a prototype model (128-d) to the production VGG-Face model (2622-d), existing user data became incompatible. I wrote a custom Django management command (`regenerate_face_encodings`) to re-process all existing profile photos and update the database without requiring users to re-register.
+
+*   **Challenge**: Preventing "Self-Blurring".
+    *   **Solution**: Implemented logic to compare the matched user ID against the uploader's ID. If they match, the blurring step is bypassed. This ensures a natural user experience (users expect to see themselves clearly in their own posts).
+
+6. FUTURE IMPROVEMENTS
+----------------------
+*   **Asynchronous Processing**: Move the ML processing to a background worker (Celery/Redis) to prevent browser timeout on large image uploads.
+*   **Video Support**: Extend the frame-by-frame analysis to support video content.
+*   **Obfuscation Options**: Allow users to choose between Blur, Pixelate, or Sticker masking for their rejected photos.
+
+7. CONCLUSION
+-------------
+FaceConsent successfully demonstrates that privacy mechanisms can be automated and integrated seamlessly into the social media experience. By leveraging local AI processing (DeepFace) and a robust verification workflow, the platform restores agency to the user, ensuring their digital likeness is never shared without their explicit permission.

@@ -1,0 +1,8 @@
+django
+djangorestframework
+djangorestframework-simplejwt
+pillow
+opencv-python
+numpy
+# face-recognition  <-- Requires dlib (install manually if pip fails)
+# dlib
